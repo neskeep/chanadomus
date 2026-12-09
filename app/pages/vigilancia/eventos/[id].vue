@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   Search,
-  LogIn,
   LogOut,
   CheckCircle2,
   ArrowLeft,
@@ -13,7 +12,7 @@ import {
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import type { EventDetail, EventGuest, GuestStatus } from '~~/shared/types/event'
-import { canCheckInEvent, canCheckOutEvent, AUTO_CHECKOUT_LABEL, eventGuardPhase, isAutoCheckout, EVENT_LATE_CHECKIN_GRACE_MS } from '~~/shared/lib/event-window'
+import { canCheckInEvent, canCheckOutEvent, canGuestCheckIn, AUTO_CHECKOUT_LABEL, eventGuardPhase, isAutoCheckout, EVENT_LATE_CHECKIN_GRACE_MS } from '~~/shared/lib/event-window'
 
 const route = useRoute()
 const id = route.params.id as string
@@ -92,6 +91,11 @@ const checkinAllowed = computed(() => {
   if (!clientNow.value) return true
   return canCheckInEvent(event.value, new Date(clientNow.value))
 })
+
+// Entrada (primera o reentrada): ventana del evento abierta y el invitado no está dentro
+function canCheckInGuest(guest: EventGuest): boolean {
+  return checkinAllowed.value && canGuestCheckIn(guest.status)
+}
 
 const lateCheckinUntil = computed(() => {
   if (!event.value) return ''
@@ -286,16 +290,13 @@ const tabOptions: { value: GuestStatus | 'todos'; label: string }[] = [
 
             <!-- Pendiente: Green "Entrada" button -->
             <template v-else-if="guest.status === 'pendiente'">
-              <Button
-                v-if="checkinAllowed"
-                class="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
-                :disabled="isGuestBusy(guest.id)"
+              <EventCheckinButton
+                v-if="canCheckInGuest(guest)"
+                label="Entrada"
+                :aria-label="`Entrada: ${guest.name}`"
+                :busy="isGuestBusy(guest.id)"
                 @click="handleCheckin(guest.id)"
-              >
-                <Loader2 v-if="isGuestBusy(guest.id)" class="mr-1.5 size-4 animate-spin" />
-                <LogIn v-else class="mr-1.5 size-4" />
-                Entrada
-              </Button>
+              />
               <span v-else class="shrink-0 text-xs text-muted-foreground">Entrada cerrada</span>
             </template>
 
@@ -314,12 +315,21 @@ const tabOptions: { value: GuestStatus | 'todos'; label: string }[] = [
               </Button>
             </div>
 
-            <!-- Salio: Gray completed text -->
-            <div v-else-if="guest.status === 'salio'" class="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-              <CheckCircle2 class="size-4" />
-              <span class="text-xs">
-                {{ formatTime(guest.checkedOutAt) }}<template v-if="isAutoCheckout(guest)"> · {{ AUTO_CHECKOUT_LABEL }}</template>
-              </span>
+            <!-- Salio: hora de salida + "Volver a entrar" mientras la entrada siga abierta (apilado en móvil) -->
+            <div v-else-if="guest.status === 'salio'" class="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+              <div class="flex items-center gap-1.5 text-muted-foreground">
+                <CheckCircle2 class="size-4" />
+                <span class="text-xs">
+                  {{ formatTime(guest.checkedOutAt) }}<template v-if="isAutoCheckout(guest)"> · {{ AUTO_CHECKOUT_LABEL }}</template>
+                </span>
+              </div>
+              <EventCheckinButton
+                v-if="canCheckInGuest(guest)"
+                label="Volver a entrar"
+                :aria-label="`Volver a entrar: ${guest.name}`"
+                :busy="isGuestBusy(guest.id)"
+                @click="handleCheckin(guest.id)"
+              />
             </div>
           </div>
         </div>

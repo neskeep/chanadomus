@@ -2,6 +2,21 @@
 
 > **Actualización 2026-09-23 (cierre sesión 81):** v1.9.0 (#9a7ea3ea alertas de eventos) PUBLICADA y verificada en prod. Backup manual verificado vía API de Coolify antes de migrar (config de backups diarios creada: `ghti5s9fulmuwa0tpzd22o1x`); migración 0059 aplicada en el arranque. El webhook de GitHub Actions no disparó el deploy: se lanzó con `GET /api/v1/deploy?uuid=...`. Los 10 tickets de la auditoría están en estado "resuelto". Accesos de Coolify: ver `~/.claude/CLAUDE.md` y memoria `reference_accesos.md`.
 
+## Actualización 2026-12-08: reentrada de invitados en eventos (v1.11.4)
+- **Rama**: `fix/eventos-reentrada`. **Ticket**: 5db40abb (Jordi, administrador).
+- **Estado**: implementado y verificado en local (API con curl y pantalla con Playwright; `pnpm vitest run`: 25 archivos, 379 tests en verde). Sin commit. Pendiente: PR, backup de la BD de producción y despliegue. No hay migración, así que el backup es por precaución.
+- **Qué cambió**: los invitados pueden salir y volver a entrar. `canGuestCheckIn(status)` en `shared/lib/event-window.ts` solo rechaza si el invitado ya está "dentro". El check-in crea un `access_logs` nuevo en cada entrada, reapunta `accessLogId` y limpia `checkedOutAt`/`checkedOutBy`. `checkedInAt` pasa a ser la hora de la última entrada; el historial de visitas vive en `access_logs`. Detalle en `.claude/context/data-schema.md`.
+- **Informe del evento**: pico de ocupación, estadía media, primera entrada y última salida salen de `access_logs` con `computeEventStats` (`shared/lib/event-report.ts`, test en `tests/shared/event-report.test.ts`).
+- **UI**: componente genérico `app/components/event/CheckinButton.vue`, usado en `app/pages/vigilancia/eventos/[id].vue` para "Entrada" y "Volver a entrar".
+- **Límites sin cambio**: entrada hasta 2 h tras el fin del evento, cierre automático a las 24 h solo para invitados "dentro", deshacer salida (2 min).
+- **Cierre pendiente**: PR, backup, despliegue (ver cambio de despliegue abajo), bump de versión en CHANGELOG (hecho) y tag `v1.11.4`, ticket 5db40abb a "resuelto" con nota interna, mensaje a Jordi.
+
+### Hallazgos ajenos al ticket (no se tocaron)
+- **Migraciones desde cero**: la cadena no se aplica en una BD limpia con `scripts/migrate.mjs`. Falla en `0024_panic_resolve` (el parser parte un bloque `DO $$`) y en `0046` (enum duplicado). No afecta a producción porque ya están aplicadas, pero impide levantar una BD limpia solo con migraciones.
+- **Lint y tipos**: `typescript` no figura en `package.json`, así que en una instalación limpia con pnpm no queda enlazado en la raíz de `node_modules` y `pnpm lint` (y el hook de pre-commit) no puede parsear ningún `.vue` con TypeScript. Se resolvió en local con `ln -s .pnpm/typescript@6.0.3/node_modules/typescript node_modules/typescript`; lo estable sería declarar `typescript` como devDependency. `pnpm typecheck` tampoco funciona porque faltan `typescript` y `vue-tsc` en `package.json`. Hay 7 errores previos de tipos en `usePushStats.ts`, `admin/finanzas/editar/[id].vue` y `server/api/admin/normalize-names.*`.
+- **Despliegue cambiado**: el commit `6df61f4` quitó el deploy a Coolify. Un push a `main` ahora solo construye la imagen ARM64 para Hostle y el despliegue es manual. Las notas de 2026-09 sobre Coolify, el webhook y `GET /api/v1/deploy` ya no describen el flujo vigente.
+- **`package.json` no tiene campo `version`**: la versión vive en `CHANGELOG.md` y en los tags de Git (`versioning.md` lo pide en el checklist, no se aplica).
+
 ## Ultima Sesion
 - **Fecha**: 2026-09-23
 - **Sesion #**: 81

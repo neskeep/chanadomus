@@ -66,6 +66,15 @@ export function canCheckInEvent(ev: EventWindowInput, now: Date = new Date()): b
   return sinceEnd <= EVENT_LATE_CHECKIN_GRACE_MS
 }
 
+/**
+ * true si el invitado puede registrar una entrada: 'pendiente' (primera vez) o 'salio'
+ * (reentrada, tantas veces como haga falta). Solo se rechaza si ya esta 'dentro'.
+ * Regla unica compartida por servidor, composable y pantalla de vigilancia.
+ */
+export function canGuestCheckIn(status: GuestStatus): boolean {
+  return status !== 'dentro'
+}
+
 /** true si se puede registrar la salida de un invitado que esta dentro. */
 export function canCheckOutEvent(ev: Pick<EventWindowInput, 'status'>): boolean {
   return isOperableStatus(ev.status)

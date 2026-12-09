@@ -1,4 +1,5 @@
 import type { EventGuest, GuestStatus } from '~~/shared/types/event'
+import { canGuestCheckIn } from '~~/shared/lib/event-window'
 
 /**
  * Check-in / check-out de invitados de un evento (pantalla de vigilancia).
@@ -17,6 +18,15 @@ const ACTION_COOLDOWN_MS = 600
 const STICKY_MS = 4000
 
 export type GuestAction = 'checkin' | 'checkout' | 'undo-checkout'
+
+/**
+ * Estado desde el que cada accion es valida. La entrada admite 'pendiente' y 'salio'
+ * (reentrada); la regla vive en shared/lib/event-window.ts y la comparte el servidor.
+ */
+function canPerformAction(status: GuestStatus, action: GuestAction): boolean {
+  if (action === 'checkin') return canGuestCheckIn(status)
+  return status === (action === 'checkout' ? 'dentro' : 'salio')
+}
 
 export function useEventCheckin(eventId: MaybeRefOrGetter<string>) {
   const guests = ref<EventGuest[]>([])
@@ -111,8 +121,7 @@ export function useEventCheckin(eventId: MaybeRefOrGetter<string>) {
     if (action !== 'undo-checkout' && recentIds.value.has(guestId)) return null
 
     const guest = guests.value.find(g => g.id === guestId)
-    const expected: GuestStatus = action === 'checkin' ? 'pendiente' : action === 'checkout' ? 'dentro' : 'salio'
-    if (!guest || guest.status !== expected) return null
+    if (!guest || !canPerformAction(guest.status, action)) return null
 
     const eid = toValue(eventId)
     const request = action === 'checkin'

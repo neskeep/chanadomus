@@ -8,7 +8,7 @@ Formato: `MAJOR.MINOR.PATCH`
 - **MINOR** (0.1.0, 0.2.0): Nuevo modulo o feature completo (backward compatible)
 - **PATCH** (0.1.1, 0.1.2): Bug fixes, ajustes menores, hotfixes
 
-## Version actual: v1.11.3
+## Version actual: v1.11.4
 
 ## Historial de Versiones
 
@@ -59,6 +59,7 @@ Formato: `MAJOR.MINOR.PATCH`
 | v1.7.4 | PATCH | Anti doble escaneo en accesos y vista del propietario | 2026-09-23 |
 | v1.8.0 | MINOR | Editar pases e historial por rango en Mis Visitas + alcance de notificaciones | 2026-09-23 |
 | v1.8.1 | PATCH | Eventos, votaciones y botones de filtro/pánico | 2026-09-23 |
+| v1.11.4 | PATCH | Eventos: los invitados pueden salir y volver a entrar varias veces | 2026-12-08 |
 
 ### Criterio para versionar
 
