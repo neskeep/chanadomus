@@ -19,6 +19,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Informe del evento: el pico de ocupación, la estadía media (por visita), la primera entrada y la última salida se calculan desde `access_logs` con `computeEventStats` (`shared/lib/event-report.ts`). Los totales de asistencia siguen saliendo del estado actual del invitado
 - Sin cambios para conserje, administración y propietario. La entrada sigue admitida solo hasta 2 h después del fin del evento, el cierre automático a las 24 h solo cierra invitados "dentro" y deshacer la salida (2 min) sigue funcionando
 
+### Build
+- Dockerfile: la base pasa de `node:22-alpine` a `node:22-alpine3.24`. La etiqueta móvil avanzó a Alpine 3.25, que ya no incluye `postgresql16-client`, y el build de la imagen para Hostle fallaba en `apk add`. Producción ya corría sobre Alpine 3.24.3, así que el contenido de la imagen no cambia
+
 ### Database
 - Sin migraciones ni cambios de esquema
 
