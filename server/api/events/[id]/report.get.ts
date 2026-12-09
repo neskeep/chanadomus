@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { eq, and } from 'drizzle-orm'
 import { db } from '~~/server/db'
 import { events, eventGuests } from '~~/server/db/schema/event'
+import { accessLogs } from '~~/server/db/schema/access'
+import { computeEventStats } from '~~/shared/lib/event-report'
 
 const paramsSchema = z.object({ id: z.string().uuid() })
 
@@ -38,13 +40,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'El reporte solo esta disponible para eventos activos o completados' })
   }
 
-  // Get all guests
+  // Estado actual de los invitados: totales de asistencia
   const guests = await db
-    .select({
-      status: eventGuests.status,
-      checkedInAt: eventGuests.checkedInAt,
-      checkedOutAt: eventGuests.checkedOutAt,
-    })
+    .select({ status: eventGuests.status })
     .from(eventGuests)
     .where(eq(eventGuests.eventId, id))
 
@@ -53,44 +51,18 @@ export default defineEventHandler(async (event) => {
   const guestsExited = guests.filter((g) => g.status === 'salio').length
   const guestsNeverShowed = guests.filter((g) => g.status === 'pendiente').length
 
-  // Calculate peak occupancy and average stay
-  // Build timeline of entries and exits
-  const timeline: { time: Date; delta: number }[] = []
-  const stayMinutes: number[] = []
-  let firstCheckIn: Date | null = null
-  let lastCheckOut: Date | null = null
+  // Pico, estadia media y primera/ultima hora salen de las visitas reales: un invitado
+  // con reentradas tiene un access log por visita (createdAt = entrada, exitAt = salida).
+  const visits = await db
+    .select({ enteredAt: accessLogs.createdAt, exitedAt: accessLogs.exitAt })
+    .from(accessLogs)
+    .where(and(
+      eq(accessLogs.tenantId, session.tenantId),
+      eq(accessLogs.eventId, id),
+      eq(accessLogs.entryType, 'evento'),
+    ))
 
-  for (const g of guests) {
-    if (g.checkedInAt) {
-      timeline.push({ time: g.checkedInAt, delta: 1 })
-      if (!firstCheckIn || g.checkedInAt < firstCheckIn) {
-        firstCheckIn = g.checkedInAt
-      }
-    }
-    if (g.checkedOutAt) {
-      timeline.push({ time: g.checkedOutAt, delta: -1 })
-      if (!lastCheckOut || g.checkedOutAt > lastCheckOut) {
-        lastCheckOut = g.checkedOutAt
-      }
-    }
-    if (g.checkedInAt && g.checkedOutAt) {
-      const diff = (g.checkedOutAt.getTime() - g.checkedInAt.getTime()) / (1000 * 60)
-      stayMinutes.push(diff)
-    }
-  }
-
-  // Sort by time and compute peak
-  timeline.sort((a, b) => a.time.getTime() - b.time.getTime())
-  let current = 0
-  let peakOccupancy = 0
-  for (const entry of timeline) {
-    current += entry.delta
-    if (current > peakOccupancy) peakOccupancy = current
-  }
-
-  const averageStayMinutes = stayMinutes.length > 0
-    ? Math.round(stayMinutes.reduce((a, b) => a + b, 0) / stayMinutes.length)
-    : null
+  const { peakOccupancy, averageStayMinutes, firstCheckIn, lastCheckOut } = computeEventStats(visits)
 
   return {
     data: {

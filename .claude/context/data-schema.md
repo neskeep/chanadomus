@@ -55,6 +55,20 @@ tenant_id: uuid (FK -> tenants.id, NOT NULL)
 - Obligatorio en formularios de perfil y admin (validación frontend)
 - Solo backend puede setear (`input: false` en Better Auth)
 
+## Eventos: entradas y salidas de invitados (`event.ts` + `access.ts`)
+Un invitado puede entrar y salir varias veces. Solo se rechaza la entrada si su estado ya es "dentro" (`canGuestCheckIn` en `shared/lib/event-window.ts`).
+
+| Campo (`event_guests`) | Significado |
+|------------------------|-------------|
+| `checked_in_at` | Hora de la ÚLTIMA entrada (no de la primera) |
+| `checked_out_at`, `checked_out_by` | Salida de la visita vigente. Se limpian al volver a entrar |
+| `access_log_id` | Registro de `access_logs` de la visita vigente. Cada entrada crea uno nuevo y lo reapunta |
+
+- El historial completo de visitas vive en `access_logs` (`entry_type = 'evento'`, `event_id`): `created_at` es la entrada y `exit_at` la salida. Para contar visitas, ocupación o estadías, leer de ahí y no de `event_guests`
+- `event_guests` solo refleja el estado actual del invitado (totales de asistencia)
+- El informe del evento calcula pico de ocupación, estadía media por visita, primera entrada y última salida desde `access_logs` con `computeEventStats` (`shared/lib/event-report.ts`)
+- Sin migración ni columnas nuevas: el cambio es de semántica (v1.11.4)
+
 ## Roles (enum)
 ```
 user_role: 'admin' | 'propietario' | 'conserje' | 'vigilancia'

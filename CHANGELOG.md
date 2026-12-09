@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.11.4] - 2026-12-08
+
+### Fixed
+- Eventos: los invitados pueden salir y volver a entrar varias veces (ticket 5db40abb). Antes, tras registrar la salida, el botón de entrada desaparecía y el check-in rechazaba al invitado. Ahora solo se rechaza la entrada si el invitado ya está "dentro" (`canGuestCheckIn` en `shared/lib/event-window.ts`); "pendiente" y "salió" pueden entrar
+- Eventos (vigilancia): botón "Volver a entrar" para los invitados que salieron mientras la entrada siga abierta (hasta 2 h después del fin del evento). El botón "Entrada" se extrae al componente genérico `CheckinButton`
+
+### Changed
+- Eventos: cada entrada crea un registro propio en `access_logs`, de modo que el historial completo de visitas queda en el control de accesos (entrada en `createdAt`, salida en `exitAt`). `event_guests.checkedInAt` pasa a guardar la hora de la última entrada, `accessLogId` apunta al registro vigente y la salida anterior se limpia (`checkedOutAt`, `checkedOutBy`)
+- Eventos: un doble toque simultáneo en "Entrada" responde 200 a una petición y 409 a la otra ("El invitado ya está dentro del evento"), sin registros duplicados
+- Informe del evento: el pico de ocupación, la estadía media (por visita), la primera entrada y la última salida se calculan desde `access_logs` con `computeEventStats` (`shared/lib/event-report.ts`). Los totales de asistencia siguen saliendo del estado actual del invitado
+- Sin cambios para conserje, administración y propietario. La entrada sigue admitida solo hasta 2 h después del fin del evento, el cierre automático a las 24 h solo cierra invitados "dentro" y deshacer la salida (2 min) sigue funcionando
+
+### Database
+- Sin migraciones ni cambios de esquema
+
 ## [1.11.3] - 2026-09-25
 
 ### Changed

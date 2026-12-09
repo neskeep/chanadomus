@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { eq, and } from 'drizzle-orm'
+import { eq, and, inArray } from 'drizzle-orm'
 import { db } from '~~/server/db'
 import { events, eventGuests } from '~~/server/db/schema/event'
 import { accessLogs } from '~~/server/db/schema/access'
@@ -7,7 +7,7 @@ import { units } from '~~/server/db/schema/unit'
 import { broadcastAccessEvent } from '~~/server/utils/ws-access'
 import type { AccessEvent } from '~~/shared/types/access'
 import type { EventGuest } from '~~/shared/types/event'
-import { canCheckInEvent, EVENT_LATE_CHECKIN_GRACE_MS } from '~~/shared/lib/event-window'
+import { canCheckInEvent, canGuestCheckIn, EVENT_LATE_CHECKIN_GRACE_MS } from '~~/shared/lib/event-window'
 
 const paramsSchema = z.object({
   id: z.string().uuid(),
@@ -54,8 +54,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Invitado no encontrado' })
   }
 
-  if (guest.status !== 'pendiente') {
-    throw createError({ statusCode: 400, message: 'El invitado ya hizo check-in' })
+  // 'pendiente' (primera entrada) y 'salio' (reentrada) pueden entrar; 'dentro' no.
+  if (!canGuestCheckIn(guest.status)) {
+    throw createError({ statusCode: 400, message: 'El invitado ya está dentro del evento' })
   }
 
   // Get unit info
@@ -65,8 +66,11 @@ export default defineEventHandler(async (event) => {
     .where(eq(units.id, ev.unitId))
     .limit(1)
 
-  // Access log + guest en una transaccion. El UPDATE condicionado a status='pendiente'
-  // evita dobles entradas si llegan dos peticiones seguidas (doble toque).
+  // Access log + guest en una transaccion. Cada entrada (primera o reentrada) crea su
+  // propio access log, asi que la salida previa queda en `exitAt` del registro anterior.
+  // El UPDATE condicionado a status 'pendiente' o 'salio' evita dobles entradas si llegan
+  // dos peticiones seguidas (doble toque): la segunda ya lo encuentra 'dentro'.
+  // `checkedInAt` pasa a ser la hora de la ultima entrada, y la salida anterior se limpia.
   const now = new Date()
   const { log, updated } = await db.transaction(async (tx) => {
     const [log] = await tx
@@ -95,12 +99,17 @@ export default defineEventHandler(async (event) => {
         checkedInAt: now,
         checkedInBy: session.user.id,
         accessLogId: log.id,
+        checkedOutAt: null,
+        checkedOutBy: null,
       })
-      .where(and(eq(eventGuests.id, guestId), eq(eventGuests.status, 'pendiente')))
+      .where(and(
+        eq(eventGuests.id, guestId),
+        inArray(eventGuests.status, ['pendiente', 'salio']),
+      ))
       .returning()
 
     if (!updated) {
-      throw createError({ statusCode: 409, message: 'El invitado ya hizo check-in' })
+      throw createError({ statusCode: 409, message: 'El invitado ya está dentro del evento' })
     }
 
     return { log, updated }
